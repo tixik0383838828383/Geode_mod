@@ -14,6 +14,11 @@ jobs:
         config:
           - name: Windows
             os: windows-latest
+          - name: macOS
+            os: macos-latest
+          - name: iOS
+            os: macos-latest
+            target: iOS
           - name: Android32
             os: ubuntu-latest
             target: Android32
@@ -31,23 +36,28 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Unpack mod archive
+      - name: Find mod project (source folder or zip)
         id: unpack
         shell: python
         run: |
           import glob, os, zipfile
-          zips = sorted(glob.glob('*.zip'))
-          if not zips:
-              raise SystemExit('No .zip archive found in the repo root')
-          with zipfile.ZipFile(zips[0]) as z:
-              z.extractall('_mod')
-          root = None
-          for d, _, files in os.walk('_mod'):
-              if 'CMakeLists.txt' in files and 'mod.json' in files:
-                  root = d.replace('\\', '/')
-                  break
+          def find(base):
+              for d, dirs, files in os.walk(base):
+                  dirs[:] = [x for x in dirs if not x.startswith('.') and x != '_mod']
+                  if 'CMakeLists.txt' in files and 'mod.json' in files:
+                      return d.replace('\\', '/')
+              return None
+          root = find('.')
           if root is None:
-              raise SystemExit('No Geode project (CMakeLists.txt + mod.json) inside the zip')
+              zips = sorted(glob.glob('*.zip'))
+              if not zips:
+                  raise SystemExit('No Geode project and no .zip archive in the repo root')
+              with zipfile.ZipFile(zips[0]) as z:
+                  z.extractall('_mod')
+              root = find('_mod')
+              if root is None:
+                  raise SystemExit('No Geode project (CMakeLists.txt + mod.json) inside the zip')
+          print('Project path:', root)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write('path=' + root + '\n')
 
